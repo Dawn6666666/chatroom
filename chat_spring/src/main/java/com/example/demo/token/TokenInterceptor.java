@@ -15,6 +15,7 @@ import java.util.Set;
 
 @Component
 public class TokenInterceptor implements HandlerInterceptor {
+    // 登录凭证失效后也能调用退出接口，让浏览器清除之前保存的 Cookie。
     private static final Set<String> PUBLIC_PATHS = Set.of("/user/login", "/user/register", "/user/logout");
     private final TokenUtil tokens;
     private final ObjectMapper json;
@@ -30,7 +31,7 @@ public class TokenInterceptor implements HandlerInterceptor {
         String method = request.getMethod();
         if (HttpMethod.OPTIONS.matches(method)) return true;
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        // Forms from another origin cannot set this header, and the API has no cross-origin CORS policy.
+        // 前端发送写入请求时会加这个请求头，用来区分其他网站提交的普通表单。
         if (!HttpMethod.GET.matches(method) && !HttpMethod.HEAD.matches(method)
                 && !"XMLHttpRequest".equals(request.getHeader("X-Requested-With"))) {
             return reject(response, HttpServletResponse.SC_FORBIDDEN, "请求来源无效");
@@ -39,6 +40,7 @@ public class TokenInterceptor implements HandlerInterceptor {
 
         Long uid = tokens.getUserId(request);
         if (uid == null) return reject(response, HttpServletResponse.SC_UNAUTHORIZED, "请重新登录");
+        // 后续接口通过 @RequestAttribute 取这里放进去的用户 ID。
         request.setAttribute(TokenUtil.USER_ID, uid);
         return true;
     }

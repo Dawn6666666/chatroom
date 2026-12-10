@@ -19,13 +19,14 @@ public class PasswordHash {
     }
 
     public String encode(String password) {
-        // Keep long existing passwords intact instead of letting BCrypt truncate them.
+        // BCrypt 最多读取 72 字节，超出这个长度的密码用 PBKDF2 完整处理。
         return fitsBcrypt(password) ? bcrypt.encode(password) : LONG_HASH_PREFIX + pbkdf2.encode(password);
     }
 
     public boolean matches(User user, String password) {
         String saved = user.getPassword();
         if (saved == null || password == null) return false;
+        // 旧账号先按数据库里的原值核对，登录成功后由 UserService 更新成哈希值。
         if (!user.isPasswordHashed()) return saved.equals(password);
         if (saved.startsWith(LONG_HASH_PREFIX)) {
             return pbkdf2.matches(password, saved.substring(LONG_HASH_PREFIX.length()));

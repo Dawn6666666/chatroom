@@ -4,7 +4,6 @@ import com.example.demo.domain.FileData;
 import com.example.demo.domain.Message;
 import com.example.demo.domain.Rooms;
 import com.example.demo.domain.User;
-import com.example.demo.repository.FileDataDao;
 import com.example.demo.repository.MessageDao;
 import com.example.demo.repository.RoomsDao;
 import com.example.demo.repository.RoomsFileDao;
@@ -13,6 +12,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.util.Optional;
 
@@ -22,25 +22,24 @@ public class MessageService {
     private final MessageDao messages;
     private final RoomsDao rooms;
     private final UserService users;
-    private final FileDataDao files;
     private final RoomsFileDao roomFiles;
 
     public Page<Message> getMessagesByRoom(int roomId, int page, int size) {
         return messages.findByRoom_RoomId(roomId, PageRequest.of(page, size));
     }
 
+    // 保存成功后把消息交回给 WebSocket 广播。返回空结果时，WebSocket 会跳过这条消息。
     @Transactional
     public Optional<Message> saveMessage(long userId, int roomId, String content, String fileUrl) {
-        if (content == null || content.isBlank()) {
+        if (!StringUtils.hasText(content)) {
             return Optional.empty();
         }
 
         FileData file = null;
-        if (fileUrl != null && !fileUrl.isBlank()) {
+        if (StringUtils.hasText(fileUrl)) {
             // 附件必须由发消息的人上传，并且属于当前群聊。
-            file = files.findByFilePath(fileUrl).orElse(null);
-            if (file == null || file.getUid().getUid() != userId
-                    || !roomFiles.existsByRoomId_RoomIdAndFileId_FileId(roomId, file.getFileId())) {
+            file = roomFiles.findAttachment(roomId, userId, fileUrl).orElse(null);
+            if (file == null) {
                 return Optional.empty();
             }
         }

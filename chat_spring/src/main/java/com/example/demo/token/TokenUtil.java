@@ -28,6 +28,7 @@ public class TokenUtil {
     private final Algorithm algorithm;
     private final JWTVerifier verifier;
 
+    // 使用固定密钥时，服务重启后还能识别之前签发且未过期的登录凭证。
     public TokenUtil(@Value("${CHATROOM_JWT_SECRET:}") String secret) {
         byte[] key = secret.getBytes(StandardCharsets.UTF_8);
         if (key.length == 0) {
@@ -40,6 +41,7 @@ public class TokenUtil {
         verifier = JWT.require(algorithm).withIssuer(ISSUER).build();
     }
 
+    // 登录凭证里记录了用户 ID 和到期时间，浏览器后续会用 Cookie 把它带回来。
     public void startSession(HttpServletRequest request, HttpServletResponse response, long uid) {
         String token = JWT.create()
                 .withIssuer(ISSUER)
@@ -50,6 +52,7 @@ public class TokenUtil {
     }
 
     public void endSession(HttpServletRequest request, HttpServletResponse response) {
+        // 把同名 Cookie 的有效期设为 0，浏览器收到后会清除它。
         writeCookie(request, response, "", Duration.ZERO);
     }
 
@@ -57,6 +60,7 @@ public class TokenUtil {
         Cookie cookie = WebUtils.getCookie(request, cookieName(request));
         if (cookie == null) return null;
         try {
+            // 普通接口和聊天连接都从通过验证的登录凭证里取用户 ID。
             long uid = Long.parseLong(verifier.verify(cookie.getValue()).getSubject());
             return uid > 0 ? uid : null;
         } catch (JWTVerificationException | NumberFormatException ex) {
@@ -65,6 +69,7 @@ public class TokenUtil {
     }
 
     private void writeCookie(HttpServletRequest request, HttpServletResponse response, String value, Duration maxAge) {
+        // 接口和聊天连接在浏览器看到的地址里都以 /api 开头。
         ResponseCookie cookie = ResponseCookie.from(cookieName(request), value)
                 .httpOnly(true)
                 .secure(request.isSecure())

@@ -68,11 +68,13 @@ public class RoomService {
     }
 
     public boolean leaveRoom(long userId, int roomId) {
+        // 用删除的行数判断用户之前是不是这个群的成员。
         return memberships.deleteMembership(userId, roomId) > 0;
     }
 
     public Integer createRoom(long userId, String roomName) {
         User creator = users.findById(userId).orElseThrow();
+        // 群名按创建者检查，不同用户可以创建同名群。
         if (rooms.existsByRoomNameAndCreatedBy(roomName, creator)) {
             return null;
         }
@@ -93,6 +95,7 @@ public class RoomService {
         UserRooms membership = new UserRooms();
         membership.setUid(user);
         membership.setRoomId(room);
+        // persist 会插入新记录，同一个用户和群聊只能对应一条成员记录。
         entityManager.persist(membership);
     }
 }

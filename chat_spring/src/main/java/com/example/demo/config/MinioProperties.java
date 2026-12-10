@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 @Setter
 @ConfigurationProperties(prefix = "yt.minio")
 public class MinioProperties {
+    // 下载链接也会使用这个地址，运行前端的浏览器需要能访问它。
     private String endpointUrl;
     private String accessKey;
     private String secreKey;

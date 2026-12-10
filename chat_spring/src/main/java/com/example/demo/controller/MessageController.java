@@ -15,6 +15,7 @@ public class MessageController {
     private final MessageService messages;
     private final RoomService rooms;
 
+    // 历史消息按页读取，页码从 0 开始。新消息由 WebSocket 实时送达。
     @GetMapping("/messages")
     public Result<Page<Message>> getMessages(@RequestAttribute(TokenUtil.USER_ID) long uid, @RequestParam Integer roomId,
                                              @RequestParam(defaultValue = "0") int page,

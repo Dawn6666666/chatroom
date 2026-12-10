@@ -57,6 +57,7 @@ public class FileUploadService {
     public UploadResult updateAvatar(MultipartFile file, long userId) {
         try {
             String url = store(file);
+            // 头像地址写在用户资料里，之后发送消息时也会读取这个地址。
             users.updateAvatarUrl(userId, url);
             return new UploadResult(url, file.getContentType(), file.getOriginalFilename(), userId, null);
         } catch (Exception e) {
@@ -67,6 +68,7 @@ public class FileUploadService {
 
     private String store(MultipartFile file) throws Exception {
         String bucket = storage.getBucketName();
+        // 第一次上传时，如果存放文件的桶还没建好，就用配置里的名字创建它。
         if (!minio.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
             minio.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
         }
@@ -89,6 +91,7 @@ public class FileUploadService {
     private String previewUrl(String bucket, String objectName) {
         try {
             minio.statObject(StatObjectArgs.builder().bucket(bucket).object(objectName).build());
+            // 浏览器使用这个临时链接直接向 MinIO 下载文件。
             GetPresignedObjectUrlArgs.Builder arguments = GetPresignedObjectUrlArgs.builder()
                     .method(Method.GET).bucket(bucket).object(objectName);
             Integer expiry = storage.getPreviewExpiry();
@@ -112,6 +115,7 @@ public class FileUploadService {
         metadata.setUploadedAt(new Date());
         metadata.setStatus("active");
 
+        // 文件信息和群聊归属分开保存。发附件消息时会用这条关联确认它属于哪个群。
         RoomFiles attachment = new RoomFiles();
         attachment.setRoomId(room);
         attachment.setFileId(files.save(metadata));

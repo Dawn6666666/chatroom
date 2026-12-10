@@ -18,10 +18,15 @@ public interface UserDao extends JpaRepository<User, Long> {
 
     User findByUname(String uname);
 
+    boolean existsByUname(String uname);
+
+    boolean existsByUnameAndUidNot(String uname, long uid);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.uid = :uid")
     Optional<User> findForUpdate(@Param("uid") long uid);
 
+    // 仅在密码仍是旧格式时升级，避免覆盖用户刚设置的新密码。
     @Modifying
     @Transactional
     @Query("update User u set u.password = :hash, u.passwordHashed = true where u.uid = :uid and u.passwordHashed = false")

@@ -21,6 +21,7 @@ public class ChatRoomController {
 
     @PostMapping("/getrooms")
     public Result<Long> getDefaultRoom(@RequestAttribute(TokenUtil.USER_ID) long uid) {
+        // 进入聊天室时尝试加入已有的默认群，接口返回的是当前用户 ID。
         rooms.joinDefaultRoom(uid);
         return Result.success(uid);
     }

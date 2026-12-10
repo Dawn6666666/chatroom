@@ -13,6 +13,7 @@ public interface RoomsDao extends JpaRepository<Rooms, Integer> {
 
     boolean existsByRoomNameAndCreatedBy(String roomName, User createdBy);
 
+    // 前端按 [群聊 ID, 群名] 读取每一条搜索结果。
     @Query("select r.roomId, r.roomName from Rooms r where r.roomId = :roomId")
     List<Object[]> findRoomSummary(@Param("roomId") int roomId);
 }

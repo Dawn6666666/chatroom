@@ -1,11 +1,11 @@
-package com.example.demo.Socket;
+package com.example.demo.socket;
 
 import com.example.demo.domain.FileData;
 import com.example.demo.domain.Message;
 import com.example.demo.domain.User;
 import com.example.demo.service.MessageService;
 import com.example.demo.service.RoomService;
-import com.example.demo.token.TokenUtil;
+import com.example.demo.socket.ChatHandshakeInterceptor.ChatConnection;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -29,11 +29,12 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private final MessageService messages;
     private final RoomService rooms;
     private final ObjectMapper json;
+    // 按群聊记录在线连接，同一个用户打开多个标签页会有多个连接。
     private final ConcurrentHashMap<Integer, Set<WebSocketSession>> roomSessions = new ConcurrentHashMap<>();
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
-        roomSessions.compute(roomId(session), (room, sessions) -> {
+        roomSessions.compute(connection(session).roomId(), (room, sessions) -> {
             if (sessions == null) sessions = ConcurrentHashMap.newKeySet();
             sessions.add(session);
             return sessions;
@@ -42,17 +43,18 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
-        roomSessions.computeIfPresent(roomId(session), (room, sessions) -> {
+        roomSessions.computeIfPresent(connection(session).roomId(), (room, sessions) -> {
             sessions.remove(session);
+            // 最后一个连接关闭后，把这个群聊从在线连接列表移除。
             return sessions.isEmpty() ? null : sessions;
         });
     }
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage frame) throws IOException {
-        long uid = userId(session);
-        int roomId = roomId(session);
-        if (!rooms.isMember(uid, roomId)) {
+        ChatConnection connection = connection(session);
+        int roomId = connection.roomId();
+        if (!rooms.isMember(connection.userId(), roomId)) {
             session.close(CloseStatus.POLICY_VIOLATION);
             return;
         }
@@ -61,13 +63,14 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         try {
             incoming = json.readValue(frame.getPayload(), Incoming.class);
         } catch (JsonProcessingException e) {
+            // 这一条消息的格式无法读取，连接仍可继续接收下一条消息。
             return;
         }
         if (incoming == null) {
             return;
         }
 
-        Optional<Message> saved = messages.saveMessage(uid, roomId, incoming.msg(), incoming.fileUrl());
+        Optional<Message> saved = messages.saveMessage(connection.userId(), roomId, incoming.msg(), incoming.fileUrl());
         // 先保存历史，再把同一条消息发给群里的在线成员。
         if (saved.isPresent()) {
             broadcast(roomId, new TextMessage(json.writeValueAsString(Outgoing.from(saved.get()))));
@@ -81,7 +84,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                 synchronized (session) {
                     if (!session.isOpen()) continue;
                     // 用户退出群聊后，浏览器里的旧连接可能还开着。
-                    if (!rooms.isMember(userId(session), roomId)) {
+                    if (!rooms.isMember(connection(session).userId(), roomId)) {
                         session.close(CloseStatus.POLICY_VIOLATION);
                     } else {
                         session.sendMessage(message);
@@ -93,14 +96,11 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    private static int roomId(WebSocketSession session) {
-        return (int) session.getAttributes().get("roomId");
+    private static ChatConnection connection(WebSocketSession session) {
+        return (ChatConnection) session.getAttributes().get(ChatHandshakeInterceptor.CONNECTION);
     }
 
-    private static long userId(WebSocketSession session) {
-        return (long) session.getAttributes().get(TokenUtil.USER_ID);
-    }
-
+    // 浏览器发来正文和可选的文件链接，发送者和文件详情由服务端补齐。
     private record Incoming(String msg, String fileUrl) {}
     private record Outgoing(long userId, String username, String avatar, String msg,
                             String fileUrl, String fileType, String fileName) {

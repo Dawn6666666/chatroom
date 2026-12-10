@@ -28,7 +28,7 @@ public class UserService {
     }
 
     public User register(String uname, String password) {
-        if (users.findByUname(uname) != null) {
+        if (users.existsByUname(uname)) {
             return null;
         }
         User user = new User();
@@ -50,26 +50,27 @@ public class UserService {
         // 编辑期间锁住这条用户记录，避免两次同时修改互相覆盖。
         User user = users.findForUpdate(userId)
                 .orElseThrow(() -> new IllegalArgumentException("用户不存在"));
-        if (changes.uname() != null) {
-            String name = changes.uname();
+        String name = changes.uname();
+        if (name != null) {
             if (name.isBlank() || name.length() > 255) {
                 throw new IllegalArgumentException("请输入 1 到 255 个字符的昵称");
             }
-            User existing = users.findByUname(name);
-            if (existing != null && existing.getUid() != userId) {
+            if (users.existsByUnameAndUidNot(name, userId)) {
                 throw new IllegalArgumentException("昵称已存在");
             }
             user.setUname(name);
         }
-        if (changes.password() != null && !changes.password().isEmpty()) {
-            if (changes.password().length() < 6 || changes.password().length() > 255) {
+        String newPassword = changes.password();
+        if (newPassword != null && !newPassword.isEmpty()) {
+            if (newPassword.length() < 6 || newPassword.length() > 255) {
                 throw new IllegalArgumentException("新密码长度须为 6 到 255 个字符");
             }
             if (!passwords.matches(user, changes.currentPassword())) {
                 throw new IllegalArgumentException("当前密码错误");
             }
-            passwords.setPassword(user, changes.password());
+            passwords.setPassword(user, newPassword);
         }
+        // 签名、性别和年龄直接使用请求里的值，传入空值可以清空对应资料。
         user.setSignature(changes.signature());
         user.setSex(changes.sex());
         user.setAge(changes.age());
