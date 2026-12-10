@@ -2,28 +2,24 @@ package com.example.demo.controller;
 
 import com.example.demo.domain.Message;
 import com.example.demo.service.MessageService;
+import com.example.demo.service.RoomService;
+import com.example.demo.token.TokenUtil;
 import com.example.demo.utils.Result;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
+@RequiredArgsConstructor
 public class MessageController {
+    private final MessageService messages;
+    private final RoomService rooms;
 
-    @Autowired
-    private MessageService messageService;
-
-    // 获取指定房间的历史消息，支持分页
     @GetMapping("/messages")
-    public Result<Page<Message> > getMessages(@RequestParam Integer roomId,
-                                     @RequestParam(defaultValue = "0") int page,
-                                     @RequestParam(defaultValue = "50") int size) {
-        // 获取分页数据
-        Page<Message> messages = messageService.getMessagesByRoom(roomId, page, size); //获取分页数据
-        // 使用 Result 类封装返回数据
-        return Result.success(messages);
+    public Result<Page<Message>> getMessages(@RequestAttribute(TokenUtil.USER_ID) long uid, @RequestParam Integer roomId,
+                                             @RequestParam(defaultValue = "0") int page,
+                                             @RequestParam(defaultValue = "50") int size) {
+        if (!rooms.isMember(uid, roomId)) return Result.error("403", "请先加入群聊");
+        return Result.success(messages.getMessagesByRoom(roomId, page, size));
     }
 }

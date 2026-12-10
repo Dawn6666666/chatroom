@@ -1,77 +1,57 @@
-package com.example.demo.controller;//package com.example.demo.controller;
+package com.example.demo.controller;
 
-import com.example.demo.domain.UserRooms;
-import com.example.demo.service.RoomsService;
-import com.example.demo.service.UserRoomsService;
+import com.example.demo.service.RoomService;
+import com.example.demo.token.TokenUtil;
 import com.example.demo.utils.Result;
-import org.apache.catalina.User;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/chatroom")
+@RequiredArgsConstructor
 public class ChatRoomController {
-
-    private final UserRoomsService userRoomsService;
-
-    public ChatRoomController(UserRoomsService userRoomsService) {
-        this.userRoomsService = userRoomsService;
-    }
+    private final RoomService rooms;
 
     @GetMapping("/searchrooms")
-    public Result<List<Object>> searchRooms(@RequestParam("roomId") Integer roomId){
-        List<Object> rooms=userRoomsService.searchRooms(roomId);
-        return Result.success(rooms);
+    public Result<List<Object[]>> searchRooms(@RequestParam Integer roomId) {
+        return Result.success(rooms.searchById(roomId));
     }
 
-    // 模拟用户登录后调用此接口来确保进入默认聊天室（“默认群聊”）
-    @GetMapping("/getrooms")
-    public Result<Long> GetDefaultRoom(@RequestParam("userId") long userId) {
-        userRoomsService.ensureUserInDefaultRoom(userId);
-        return Result.success(userId);
+    @PostMapping("/getrooms")
+    public Result<Long> getDefaultRoom(@RequestAttribute(TokenUtil.USER_ID) long uid) {
+        rooms.joinDefaultRoom(uid);
+        return Result.success(uid);
     }
 
-    // 获取用户所在的所有聊天室ID示例接口（包含默认聊天室）
     @GetMapping("/user-rooms")
-    public Result<List<Integer>> getUserRooms(@RequestParam("userId") long userId) {
-        List<Integer> roomIds = userRoomsService.getUserRooms(userId);
-        return Result.success(roomIds);
+    public Result<List<Integer>> getUserRooms(@RequestAttribute(TokenUtil.USER_ID) long uid) {
+        return Result.success(rooms.getRoomIds(uid));
     }
 
-    @PostMapping ("/joinrooms")
-    public Result<String> addUserRoom(@RequestParam("uid") Long uid, @RequestParam("roomId") int roomId) {
-        try{
-            userRoomsService.joinUserRooms(uid, roomId);
-            return Result.success("加入聊天室");
-        }catch (Exception e){
-            return Result.error("500","用户已在聊天室");
+    @PostMapping("/joinrooms")
+    public Result<String> addUserRoom(@RequestAttribute(TokenUtil.USER_ID) long uid, @RequestParam int roomId) {
+        try {
+            rooms.joinRoom(uid, roomId);
+            return Result.success("已加入群聊");
+        } catch (IllegalArgumentException e) {
+            return Result.error("400", e.getMessage());
         }
     }
 
-    @PostMapping ("/leaverooms")
-    public Result<String> leaveUserRoom(@RequestParam("uid") Long uid, @RequestParam("roomId") int roomId) {
-        try{
-            int code=userRoomsService.leaveUserRooms(uid, roomId);
-            if(code==1){
-                return Result.success("退出聊天室");
-            }
-            else{
-                return Result.error("300","用户不在聊天室");
-            }
-        }catch (Exception e){
-            return Result.error("500","用户不在聊天室");
-        }
+    @PostMapping("/leaverooms")
+    public Result<String> leaveUserRoom(@RequestAttribute(TokenUtil.USER_ID) long uid, @RequestParam int roomId) {
+        return rooms.leaveRoom(uid, roomId)
+                ? Result.success("已退出群聊")
+                : Result.error("400", "用户不在聊天室");
     }
-    //创建聊天室
-    @GetMapping("/createRooms")
-    public Result<Long> createUserRooms(@RequestParam("createdBy") Long createdBy, @RequestParam("roomName") String roomName){
-        Integer roomId=userRoomsService.createRooms(createdBy,roomName);
-        if(roomId!=null){
-            addUserRoom(createdBy,roomId);
-            return Result.success(createdBy);
-        }
-        return Result.error("500","该聊天室已存在");
+
+    @PostMapping("/createRooms")
+    public Result<Integer> createUserRooms(@RequestAttribute(TokenUtil.USER_ID) long uid, @RequestParam String roomName) {
+        String name = roomName.trim();
+        if (name.isEmpty() || name.length() > 255) return Result.error("400", "请输入群聊名称，长度不能超过 255 字符");
+        Integer roomId = rooms.createRoom(uid, name);
+        return roomId == null ? Result.error("409", "该聊天室已存在") : Result.success(roomId, "群聊已创建");
     }
 }

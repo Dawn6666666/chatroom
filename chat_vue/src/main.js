@@ -60,19 +60,6 @@ Vue.prototype.resetSetItem = function (key, newVal) {
         return storage.setItem(key, newVal);
     }
 }
-/*
-路由导航守卫：注册全局前置守卫
-to是即将进入的目标路由对象，from是即将要离开的路由，next是跳到下一个路由
-*/
-router.beforeEach((to,from,next)=>{
-    if(window.sessionStorage.getItem('token')){
-        next();
-    }else{
-        next();
-    }
-})
-
-
 new Vue({
     el: '#app',
     router,

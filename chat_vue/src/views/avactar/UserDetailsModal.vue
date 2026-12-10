@@ -1,8 +1,8 @@
 <template>
-  <el-dialog title="用户详情" :visible.sync="visible" width="30%">
+  <el-dialog title="用户详情" :visible.sync="visible" width="min(480px, calc(100% - 24px))">
     <el-form :model="userDetails" label-width="100px">
       <el-form-item label="头像">
-        <img :src="userDetails.avatarUrl" class="avatar" />
+        <ChatAvatar :src="userDetails.avatarUrl" class="avatar" />
       </el-form-item>
       <el-form-item label="用户ID">
         <el-input v-model="userDetails.uid" :disabled="true"></el-input>
@@ -27,7 +27,10 @@
 </template>
 
 <script>
+import ChatAvatar from "./ChatAvatar.vue";
+
 export default {
+  components: { ChatAvatar },
   data() {
     return {
       visible: false,
@@ -52,9 +55,6 @@ export default {
 
 <style scoped>
 .avatar {
-  width: 100px;
-  height: 100px;
-  border-radius: 50%;
-  object-fit: cover;
+  --avatar-size: 64px;
 }
 </style>

@@ -1,82 +1,33 @@
 <template>
-  <div class="left-column">
-    <div class="avatar-container" @click="openProfileModal" >
-      <div class="avatar">
-        <img  :src="imageUrl" class="avatar-img" >
-      </div>
-    </div>
-  </div>
+  <button type="button" class="icon-button" aria-label="个人资料" @click="$emit('open-profile-modal')">
+    <ChatAvatar :src="imageUrl" />
+  </button>
 </template>
 
 <script>
-import {eventBus} from "@/utils/eventBus";
-import {ref} from "vue";
+import ChatAvatar from './ChatAvatar.vue';
 
 export default {
-  name: "Avatar",
-  data(){
-    return{
-      imageUrl:'',
-    }
-  },
-  methods: {
-    openProfileModal() {
-      this.$emit("open-profile-modal"); // 触发父组件的事件
-    },
-
-    getavactar(){
-      let uid=sessionStorage.getItem("userId");
-      this. getRequest('user/get_avatar',{},{params:{userId:uid}}).then(resp=>{
-        if(resp.code=200){
-          this.imageUrl=resp.data;
-          sessionStorage.setItem("watchStorage",this.imageUrl);
-        }
-      })
-      this.$forceUpdate(); // 强制更新视图
-    },
-    handleStorageChange() {
-      // 获取最新的头像数据
-      this.imageUrl = sessionStorage.getItem('watchStorage');
-    }
+  components: { ChatAvatar },
+  data() {
+    return { imageUrl: sessionStorage.getItem('watchStorage') || '' };
   },
   mounted() {
-    this.getavactar();
+    window.addEventListener('setItem', this.updateAvatar);
+    this.getRequest('/user/get_avatar')
+      .then(({ data }) => {
+        this.imageUrl = data;
+        sessionStorage.setItem('watchStorage', data || '');
+      })
+      .catch(() => {});
   },
-
-  created() {
-    // 监听 StorageEvent 事件
-    window.addEventListener('setItem', this.handleStorageChange);
-    // 获取初始的头像数据
-    this.imageUrl = sessionStorage.getItem('watchStorage') || '';
+  beforeDestroy() {
+    window.removeEventListener('setItem', this.updateAvatar);
   },
-  destroyed() {
-    // 清除事件监听器
-    window.removeEventListener('setItem', this.handleStorageChange);
+  methods: {
+    updateAvatar() {
+      this.imageUrl = sessionStorage.getItem('watchStorage') || '';
+    },
   },
-}
+};
 </script>
-
-<style scoped="less">
-.left-column {
-  width: 75px; /* 左侧列的宽度 */
-  height: 10%; /* 确保高度占满父元素 */
-  display: flex;
-  justify-content: center; /* 水平居中 */
-  align-items: center; /* 垂直居中 */
-}
-
-.avatar {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  overflow: hidden;
-  position: relative;
-}
-
-.avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover; /* 确保图片填充容器并居中显示 */
-  clip-path: circle(38% at 50% 50%); /* 裁剪图片为圆形 */
-}
-</style>

@@ -1,164 +1,115 @@
 package com.example.demo.Socket;
 
-import cn.hutool.json.JSONObject;
 import com.example.demo.domain.FileData;
 import com.example.demo.domain.Message;
-import com.example.demo.domain.Rooms;
 import com.example.demo.domain.User;
-import com.example.demo.repository.FileDataDao;
 import com.example.demo.service.MessageService;
-import com.example.demo.service.RoomsService;
-import com.example.demo.service.UserService;
-import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.example.demo.service.RoomService;
+import com.example.demo.token.TokenUtil;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
-import java.util.*;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
+@RequiredArgsConstructor
 public class ChatWebSocketHandler extends TextWebSocketHandler {
-
-   @Autowired
-   private UserService userService;
-    @Autowired
-    private MessageService messageService;
-    @Autowired
-    private RoomsService roomsService;
-    @Autowired
-    private FileDataDao fileDataDao;
-    // 模拟的房间和用户存储
-    private static final Map<String, Set<WebSocketSession>> rooms = new HashMap<>();
-    private static final Map<String, Integer> roomCounts = new HashMap<>(); // 房间内的用户数
-
+    private static final Logger logger = LoggerFactory.getLogger(ChatWebSocketHandler.class);
+    private final MessageService messages;
+    private final RoomService rooms;
+    private final ObjectMapper json;
+    private final ConcurrentHashMap<Integer, Set<WebSocketSession>> roomSessions = new ConcurrentHashMap<>();
 
     @Override
-    protected void handleTextMessage(WebSocketSession session, TextMessage message) throws InterruptedException, IOException {
-        // 从 session 中获取 roomId 和 userId
-        String roomId = (String) session.getAttributes().get("roomId");
-        String userId = (String) session.getAttributes().get("userId");
+    public void afterConnectionEstablished(WebSocketSession session) {
+        roomSessions.compute(roomId(session), (room, sessions) -> {
+            if (sessions == null) sessions = ConcurrentHashMap.newKeySet();
+            sessions.add(session);
+            return sessions;
+        });
+    }
 
-        // 检查 userId 是否有效
-        if (userId == null) {
-            System.out.println("Error: User ID is null.");
+    @Override
+    public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+        roomSessions.computeIfPresent(roomId(session), (room, sessions) -> {
+            sessions.remove(session);
+            return sessions.isEmpty() ? null : sessions;
+        });
+    }
+
+    @Override
+    protected void handleTextMessage(WebSocketSession session, TextMessage frame) throws IOException {
+        long uid = userId(session);
+        int roomId = roomId(session);
+        if (!rooms.isMember(uid, roomId)) {
+            session.close(CloseStatus.POLICY_VIOLATION);
             return;
         }
-        // 如果 roomId 为 null，则说明用户尚未加入房间，返回错误信息
-        if (roomId == null) {
-            System.out.println("Error: Room ID is null.");
-            return;
-        }
-        // 获取用户的详细信息
-        // 解析收到的消息 (假设消息是一个JSON格式的字符串)
-        String payload = message.getPayload();
-        String msgContent = ""; // 默认消息为空
-        String fileUrl = ""; // 文件的下载链接
-        String fileType = ""; // 文件类型
-        String fileName = ""; // 文件名字
-        String username = "";
-        String avatar = getUserAvatarById(Long.valueOf(userId));
+
+        Incoming incoming;
         try {
-            // 解析收到的消息（假设消息是一个JSON格式的字符串）
-            JSONObject jsonObject = new JSONObject(payload);
-            username=jsonObject.getStr("username","");
-            msgContent = jsonObject.getStr("msg", "");  // 获取 "msg" 字段的内容
-            fileUrl = jsonObject.getStr("fileUrl", ""); // 获取文件路径
-            fileType = jsonObject.getStr("fileType", ""); // 获取文件类型
-            fileName = jsonObject.getStr("fileName", ""); // 获取文件名字
-        } catch (Exception e) {
-            e.printStackTrace();
-            System.out.println("无法解析消息内容: " + payload);
+            incoming = json.readValue(frame.getPayload(), Incoming.class);
+        } catch (JsonProcessingException e) {
+            return;
         }
-        // 打印收到的消息内容，检查发送的消息是否有效
-        System.out.println("收到的消息: " + payload);
-        // 创建消息对象并设置属性
-        Message dbMessage = new Message();
-        dbMessage.setMessageContent(msgContent);
-        dbMessage.setMessageType(fileType.isEmpty() ? "text" : fileType);  // 默认消息类型为文本
-        // 查询并设置用户实体
-        User user = userService.getUserById(Long.valueOf(userId));
-        dbMessage.setUser(user);
-        // 查询并设置房间实体
-        Rooms room = roomsService.getRoomById(Integer.valueOf(roomId)).orElse(null); // 获取房间实体，如果找不到返回 null
-        if (room == null) {
-            System.out.println("Error: Room not found for roomId " + roomId);
-            return;  // 如果房间不存在，直接返回
+        if (incoming == null) {
+            return;
         }
-        dbMessage.setRoom(room);  // 设置到消息对象中
-        // 如果文件 URL 不为空，查找对应的 FileData 实体并设置
-        if (StringUtils.isNotBlank(fileUrl)) {
-            Optional<FileData> fileDataOptional = fileDataDao.findByFilePath(fileUrl);
-            if (fileDataOptional.isPresent()) {
-                dbMessage.setFileData(fileDataOptional.get());
-            } else {
-                System.out.println("Error: FileData not found for fileUrl " + fileUrl);
-            }
-        }
-        // 保存消息到数据库
-        messageService.saveMessage(dbMessage);
-        // 构建返回的消息格式
-        String responseData = String.format(
-                "{\"userId\": \"%s\", \"username\": \"%s\", \"avatar\": \"%s\", \"msg\": \"%s\", \"fileUrl\": \"%s\", \"fileType\": \"%s\", \"fileName\": \"%s\"}",
-                userId,
-                username,
-                avatar != null ? avatar : "",  // 如果没有 avatar，则为空字符串
-                escapeJson(msgContent),  // 对消息内容进行转义，防止特殊字符影响 JSON 格式
-                escapeJson(fileUrl),  // 对文件路径进行转义
-                escapeJson(fileType),  // 对文件类型进行转义
-                escapeJson(fileName)  // 对文件名字进行转义
-        );
 
-        // 打印发送的消息
-        System.out.println("发送的消息: " + responseData);
-        // 发送消息到房间内所有用户
-        if (session.isOpen()) {
-            sendMessageToRoom(roomId, responseData);
-        } else {
-            System.out.println("WebSocket session 关闭，不能发送消息...");
+        Optional<Message> saved = messages.saveMessage(uid, roomId, incoming.msg(), incoming.fileUrl());
+        // 先保存历史，再把同一条消息发给群里的在线成员。
+        if (saved.isPresent()) {
+            broadcast(roomId, new TextMessage(json.writeValueAsString(Outgoing.from(saved.get()))));
         }
     }
 
-    // 将消息发送到指定房间的所有用户
-    private void sendMessageToRoom(String roomId, String message) throws IOException {
-        Set<WebSocketSession> roomSessions = rooms.get(roomId);
-
-        if (roomSessions != null) {
-            for (WebSocketSession session : roomSessions) {
-                if (session.isOpen()) {
-                    // 发送消息到当前房间的所有用户
-                    session.sendMessage(new TextMessage(message));
-                } else {
-                    System.out.println("Session 关闭了，消息没有发送...");
+    private void broadcast(int roomId, TextMessage message) {
+        for (WebSocketSession session : roomSessions.getOrDefault(roomId, Set.of())) {
+            try {
+                // 同一个连接一次只发送一条消息，避免多人同时发言时互相打断。
+                synchronized (session) {
+                    if (!session.isOpen()) continue;
+                    // 用户退出群聊后，浏览器里的旧连接可能还开着。
+                    if (!rooms.isMember(userId(session), roomId)) {
+                        session.close(CloseStatus.POLICY_VIOLATION);
+                    } else {
+                        session.sendMessage(message);
+                    }
                 }
+            } catch (IOException e) {
+                logger.debug("Could not deliver chat message to session " + session.getId(), e);
             }
         }
     }
 
-    // 当一个用户连接到 WebSocket 时加入到房间
-    @Override
-    public void afterConnectionEstablished(WebSocketSession session) throws Exception {
-        String roomId = (String) session.getAttributes().get("roomId");
-        String userId = (String) session.getAttributes().get("userId");
+    private static int roomId(WebSocketSession session) {
+        return (int) session.getAttributes().get("roomId");
+    }
 
-        if (roomId != null && userId != null) {
-            // 将用户加入房间
-            rooms.computeIfAbsent(roomId, k -> new HashSet<>()).add(session);
-            System.out.println("用户 " + userId + " 加入了聊天室 " + roomId);
+    private static long userId(WebSocketSession session) {
+        return (long) session.getAttributes().get(TokenUtil.USER_ID);
+    }
+
+    private record Incoming(String msg, String fileUrl) {}
+    private record Outgoing(long userId, String username, String avatar, String msg,
+                            String fileUrl, String fileType, String fileName) {
+        static Outgoing from(Message message) {
+            User sender = message.getUser();
+            FileData file = message.getFileData();
+            return new Outgoing(sender.getUid(), sender.getUname(), sender.getAvatarUrl(), message.getMessageContent(),
+                    file == null ? null : file.getFilePath(), file == null ? null : file.getFileType(),
+                    file == null ? null : file.getFileName());
         }
-    }
-     //模拟从数据库或缓存获取用户头像
-    private String getUserAvatarById(Long userId) {
-        // 在实际应用中，你可以从数据库或缓存中获取用户信息
-        // 这里假设返回一个固定的头像 URL
-        // 调用 UserService 获取头像 URL
-        return userService.getAvatarUrl(userId);  // 获取头像 URL
-    }
-
-    // 避免特殊字符影响 JSON 格式的函数
-    private String escapeJson(String input) {
-        return input.replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
     }
 }

@@ -1,16 +1,28 @@
 package com.example.demo.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import jakarta.persistence.*;
-import java.sql.Timestamp;
-import java.util.Optional;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
 
+import java.sql.Timestamp;
+
+@Getter
+@Setter
 @Entity
 @Table(name = "message")
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
-public class Message{
+public class Message {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)  // 使用数据库自增机制
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "message_id")
     private Integer messageId;
 
@@ -28,8 +40,7 @@ public class Message{
     @Column(name = "message_type", nullable = false)
     private String messageType;
 
-    @Column(name = "status")
-    private String status = "sent";  // 默认值为 'sent'
+    private String status = "sent";
 
     @Column(name = "created_at", updatable = false)
     private Timestamp createdAt;
@@ -37,80 +48,8 @@ public class Message{
     @Column(name = "updated_at")
     private Timestamp updatedAt;
 
+    // 文本消息没有附件，file_id 可以为空。
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "file_id")
     private FileData fileData;
-
-    // Getters and Setters
-    public Integer getMessageId() {
-        return messageId;
-    }
-
-    public void setMessageId(Integer messageId) {
-        this.messageId = messageId;
-    }
-
-    public Rooms getRoom() {
-        return room;
-    }
-
-    public void setRoom(Rooms room) {
-        this.room = room;
-    }
-
-    public User getUser() {
-        return user;
-    }
-
-    public void setUser(User user) {
-        this.user = user;
-    }
-
-    public String getMessageContent() {
-        return messageContent;
-    }
-
-    public void setMessageContent(String messageContent) {
-        this.messageContent = messageContent;
-    }
-
-    public String getMessageType() {
-        return messageType;
-    }
-
-    public void setMessageType(String messageType) {
-        this.messageType = messageType;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Timestamp getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Timestamp createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public Timestamp getUpdatedAt() {
-        return updatedAt;
-    }
-
-    public void setUpdatedAt(Timestamp updatedAt) {
-        this.updatedAt = updatedAt;
-    }
-
-    public FileData getFileData() {
-        return fileData;
-    }
-
-    public void setFileData(FileData fileData) {
-        this.fileData = fileData;
-    }
 }

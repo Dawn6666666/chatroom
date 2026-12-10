@@ -1,266 +1,227 @@
 <template>
-  <div class="leftSide">
-    <!--header-->
-    <div class="header">
-      <div class="userimg">
-        <img src="@/assets/chat.png" class="cover">
+  <aside class="room-panel" aria-label="会话列表">
+    <header class="panel-heading">
+      <h1>会话</h1>
+      <div class="room-actions">
+        <button v-if="activeRoom" type="button" class="icon-button mobile-back" aria-label="返回聊天"
+                title="返回聊天" @click="$emit('back-to-chat')">
+          <i class="el-icon-arrow-right" aria-hidden="true"></i>
+        </button>
+        <button v-if="rooms.length" type="button" class="icon-button create-room" aria-label="创建群聊" title="创建群聊"
+                :disabled="busy" @click="creating = true">
+          <i class="el-icon-plus" aria-hidden="true"></i>
+        </button>
       </div>
-      <div class="userimg" style="margin-left: 15px">
-        <img src="@/assets/add_group.png" class="cover" @click="dialogFormVisible = true">
-      </div>
-    </div>
-    <el-dialog title="创建群聊" :visible.sync="dialogFormVisible" width="400px">
-      <el-form :model="form">
-        <el-form-item label="群聊名称" :label-width="formLabelWidth">
-          <el-input v-model="form.roomName" autocomplete="off" placeholder="请输入群聊名称"></el-input>
+    </header>
+    <el-dialog title="创建群聊" :visible.sync="creating" width="min(400px, calc(100% - 24px))" append-to-body>
+      <el-form :model="form" label-position="top" @submit.native.prevent="createGroup">
+        <el-form-item label="群聊名称" for="create-room-name">
+          <el-input id="create-room-name" v-model.trim="form.roomName" maxlength="255" required />
         </el-form-item>
+        <div class="dialog-actions">
+          <el-button @click="creating = false">取消</el-button>
+          <el-button type="primary" native-type="submit" :loading="busy" :disabled="!form.roomName">创建</el-button>
+        </div>
       </el-form>
-      <div slot="footer" class="dialog-footer">
-        <el-button @click="dialogFormVisible = false">取 消</el-button>
-        <el-button type="primary" @click="createGroup">确 定</el-button>
-      </div>
     </el-dialog>
-    <!--ChatList-->
-    <div class="chatlist" >
-      <div v-for="(room, index) in roomData" :key="room.roomId" class="block" @click="showChatSpace(room.roomId)">
-        <div class="imgbx">
-          <img src="@/assets/bg.jpg" class="cover">
-        </div>
-        <div class="details">
-          <div class="listHead">
-            <span >{{ room.roomName }}</span>
-            <el-button @click="leaveRooms(room.roomId)">退出聊天室</el-button>
-          </div>
-        </div>
-      </div>
+    <ul v-if="rooms.length" class="room-list">
+      <li v-for="room in rooms" :key="room.roomId" class="room-row"
+          :class="{ selected: activeRoom && activeRoom.roomId === room.roomId }">
+        <button type="button" class="room-select" :aria-pressed="!!activeRoom && activeRoom.roomId === room.roomId"
+                @click="$emit('select-room', room)">
+          <span class="room-icon"><i class="el-icon-chat-round" aria-hidden="true"></i></span>
+          <span class="room-name">
+            <strong>{{ room.roomName }}</strong>
+            <small>#{{ room.roomId }}</small>
+          </span>
+        </button>
+        <button type="button" class="icon-button leave-room" :aria-label="'退出 ' + room.roomName"
+                title="退出群聊" :disabled="busy" @click="leaveRoom(room.roomId)">
+          <i class="el-icon-remove-outline" aria-hidden="true"></i>
+        </button>
+      </li>
+    </ul>
+    <div v-else class="empty-state" aria-live="polite">
+      <p>{{ loading ? '加载中…' : failed ? '会话加载失败' : '还没有会话' }}</p>
+      <el-button v-if="failed" @click="loadRooms">重试</el-button>
+      <template v-else-if="!loading">
+        <el-button type="primary" :disabled="busy" @click="creating = true">创建群聊</el-button>
+        <router-link to="/group">查找群聊</router-link>
+      </template>
     </div>
-  </div>
+  </aside>
 </template>
+
 <script>
-import {Message} from "element-ui";
-import {eventBus} from "@/utils/eventBus";
-
 export default {
-  name: "chatGroup",
-  data(){
-    return{
-      userId:sessionStorage.getItem("userId"),
-      roomId:1,
-      data:[],
-      roomData:[],
-      currentRoomIndex: null,  // 保存当前选中的房间 index
-      dialogFormVisible: false,
-      form:{
-        roomName:'',
-      },
-      formLabelWidth: '100px',
-      currentUserRoom: {
-        uid: "",
-        roomId: "",
-      },
-    }
-  },
-  methods: {
-    leaveRooms(roomsId) {
-      try {
-        this.currentUserRoom.uid = sessionStorage.getItem("userId");
-        this.currentUserRoom.roomId = roomsId;
-        console.log(this.currentUserRoom);
-        this.postRequest('/chatroom/leaverooms', {}, {
-          params: {
-            uid: this.currentUserRoom.uid,
-            roomId: this.currentUserRoom.roomId
-          }
-        }).then((resp) => {
-          if (resp.code === "200") {
-            this.roomData = this.roomData.filter(room => room.roomId !== roomsId);//将所有不等于roomsId的聊天室保存下来
-            Message.success("成功退出聊天室");
-          } else if (resp.data.code === "300") {
-            Message.error("用户不在该聊天室中");
-          }
-        }).catch((error) => {
-          console.error('Caught error in postRequest:', error.message);
-        });
-      } catch (error) {
-        Message.error("退出聊天室失败");
-      }
-    },
-    createGroup(){
-      this.getRequest('/chatroom/createRooms', {}, {params: {createdBy:this.userId,roomName:this.form.roomName}}).then(resp => {
-        if (resp.code === "200") {
-          Message.success("创建聊天室成功！");
-          this.dialogFormVisible=false;
-          // 直接将新创建的房间信息添加到 roomData 中
-          this.roomData.push({
-            roomId: resp.data.roomId, // 假设后端返回了新创建房间的 ID
-            roomName: this.form.roomName
-          });
-           // this.getAllRooms();
-        }
-      }).catch(error => {
-        // 处理请求失败（例如网络问题）的错误
-        Message.error("聊天室已经存在");
-      });
-    },
-    // 获取房间 ID
-    async getRoomId() {
-      const _this = this;
-      try {
-        const resp = await _this.getRequest('/chatroom/user-rooms', {}, { params: { userId: sessionStorage.getItem("userId") } });
-        if (resp.code === "200") {
-          // 直接赋值给 data 数组
-          _this.data = resp.data;
-        } else {
-          Message.error("获取聊天室Id失败");
-        }
-      } catch (error) {
-        Message.error("请求获取聊天室Id失败");
-      }
-    },
-
-    // 根据 roomId 获取房间详细信息
-    async searchRooms(formId) {
-      const _this = this;
-      try {
-        const resp = await _this.getRequest('/chatroom/searchrooms', {}, { params: { roomId: formId } });
-        if (resp.code === "200") {
-          // 将房间信息推送到 roomData 数组中
-          _this.roomData.push({
-            roomId: resp.data[0][0],  // 假设 resp.data[0] 是 [roomId, roomName]
-            roomName: resp.data[0][1]  // 假设 resp.data[1] 是房间名称
-          });
-        } else {
-          Message.error("获取聊天室信息失败");
-        }
-      } catch (error) {
-        Message.error("请求获取聊天室信息失败");
-      }
-    },
-    async getAllRooms() {
-      const _this = this;
-      await _this.getRoomId(); // 确保获取到房间ID后再执行下面的代码
-
-      if (_this.data.length > 0) {
-        // 通过 Promise.all 实现并行请求
-        const roomRequests = _this.data.map(roomId => _this.searchRooms(roomId));
-        await Promise.all(roomRequests);
-      } else {
-        Message.error("没有获取到房间ID");
-      }
-    },
-    showChatSpace(index){
-      eventBus.$emit('changeRoom', index);  // 使用 eventBus 触发事件，传递 index
-      console.log(index)
-    }
+  props: { activeRoom: Object },
+  data() {
+    return {
+      rooms: [],
+      form: { roomName: '' },
+      creating: false,
+      busy: false,
+      loading: true,
+      failed: false,
+    };
   },
   mounted() {
-    this.getAllRooms();
-  }
-}
+    this.loadRooms();
+  },
+  methods: {
+    async loadRooms() {
+      this.loading = true;
+      this.failed = false;
+      try {
+        const { data: ids } = await this.getRequest('/chatroom/user-rooms');
+        const results = await Promise.all(ids.map(roomId =>
+          this.getRequest('/chatroom/searchrooms', {}, { params: { roomId } })));
+        this.rooms = results.flatMap(({ data }) => data.map(([roomId, roomName]) => ({ roomId, roomName })));
+        this.$emit('rooms-updated', this.rooms);
+      } catch (error) {
+        this.failed = true;
+      } finally {
+        this.loading = false;
+      }
+    },
+    async createGroup() {
+      if (this.busy || !this.form.roomName) return;
+      this.busy = true;
+      try {
+        await this.postRequest('/chatroom/createRooms', {}, {
+          params: { roomName: this.form.roomName },
+        });
+        this.creating = false;
+        this.form.roomName = '';
+        this.$message.success('群聊已创建');
+        await this.loadRooms();
+      } catch (error) {
+        // 请求层会显示具体错误。
+      } finally {
+        this.busy = false;
+      }
+    },
+    async leaveRoom(roomId) {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        await this.postRequest('/chatroom/leaverooms', {}, { params: { roomId } });
+        this.rooms = this.rooms.filter(room => room.roomId !== roomId);
+        this.$emit('rooms-updated', this.rooms);
+        this.$message.success('已退出群聊');
+      } catch (error) {
+        // 请求层会显示具体错误。
+      } finally {
+        this.busy = false;
+      }
+    },
+  },
+};
 </script>
-<style scoped="less">
-@import url('https://fonts.googleapis.com css2?family-Open+Sans:wght@300;400;00;600;700&display=swap');
-*
-{
-  margin: 0;padding: 0;
-  box-sizing: border-box;
-  font-family: 'Open Sans' ,sans-serif;
-}
-.leftSide
-{
-  position: relative;
-  flex:20%;
-  background:#fff;
-  border-right: 1px solid rgba(0, 0, 0, 0.2);
-}
-.header
-{
-  position: relative;
-  width: 100%;
-  height: 60px;
-  background-color: #faf8f8;
+
+<style scoped>
+.room-actions, .dialog-actions {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 0 15px;
+  gap: 4px;
 }
-.userimg
-{
-  position: relative;
-  width: 40px;
-  height: 40px;
-  overflow: hidden;
-  border-radius: 50%;
+
+.dialog-actions {
+  justify-content: flex-end;
+}
+
+.create-room {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.create-room:hover:not(:disabled) {
+  background: #dbe6ff;
+}
+
+.mobile-back {
+  display: none;
+}
+
+.room-list {
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  list-style: none;
+}
+
+.room-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 3px;
+  margin-bottom: 4px;
+  border-radius: 12px;
+}
+
+.room-row:hover {
+  background: var(--canvas);
+}
+
+.room-row.selected {
+  background: var(--accent-soft);
+}
+
+.room-select {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 10px;
+  padding: 8px;
+  text-align: left;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
   cursor: pointer;
 }
-.cover
-{
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+
+.room-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--canvas);
+  color: var(--accent);
+  font-size: 19px;
 }
-.chatlist
-{
-  position: relative;
-  height: calc(100%- 110px);
-  overflow-y: auto;
+
+.selected .room-icon {
+  background: var(--surface);
 }
-.chatlist .block
-{
-  position: relative;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  padding: 15px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+
+.room-name {
+  min-width: 0;
+  font-size: 14px;
 }
-.chatlist .block.active{
-  background: #ebebeb;
-}
-.chatlist .block:hover
-{
-  background:#f5f5f5;
-}
-.chatlist .block .imgbx
-{
-  position: relative;
-  min-width: 45px;
-  height: 45px;
+
+.room-name strong, .room-name small {
+  display: block;
   overflow: hidden;
-  border-radius: 50%;
-  margin-right: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.chatlist .block .details
-{
-  position: relative;
-  width: 100%;
+
+.room-name small {
+  color: var(--muted);
+  font-size: 12px;
 }
-.chatlist .block .details .listHead
-{
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 5px;
+
+.leave-room {
+  font-size: 17px;
 }
-.chatlist .block .details .listHead span
-{
-  font-size: 1.1em;
-  font-weight: 600;
-  color: #111;
-}
-.el-button{
-  font-size: 10px;
-  background-color: #fce9a7;
-}
-.chatlist .block .details .listHead .time
-{
-  font-size: 0.75em;
-  color: #aaa;
-}
-.chatlist .block .details .listHead .time
-{
-  color: #111;
+
+@media (max-width: 640px) {
+  .mobile-back {
+    display: inline-grid;
+  }
 }
 </style>

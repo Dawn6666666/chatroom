@@ -1,0 +1,98 @@
+package com.example.demo.service;
+
+import com.example.demo.domain.Rooms;
+import com.example.demo.domain.User;
+import com.example.demo.domain.UserRooms;
+import com.example.demo.repository.RoomsDao;
+import com.example.demo.repository.UserDao;
+import com.example.demo.repository.UserRoomsDao;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Date;
+import java.util.List;
+
+@Service
+@Transactional
+@RequiredArgsConstructor
+public class RoomService {
+    private static final String DEFAULT_ROOM_NAME = "默认群聊";
+
+    private final RoomsDao rooms;
+    private final UserDao users;
+    private final UserRoomsDao memberships;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    @Transactional(readOnly = true)
+    public List<Object[]> searchById(int roomId) {
+        return rooms.findRoomSummary(roomId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Integer> getRoomIds(long userId) {
+        return memberships.findRoomIdsByUserId(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isMember(long userId, int roomId) {
+        return memberships.existsByUid_UidAndRoomId_RoomId(userId, roomId);
+    }
+
+    public void joinDefaultRoom(long userId) {
+        // 使用数据库里已有的默认群聊，用户已经加入时直接返回。
+        Rooms room = rooms.findFirstByRoomName(DEFAULT_ROOM_NAME);
+        if (room == null) {
+            return;
+        }
+        User user = users.findByUid(userId);
+        if (user != null && !isMember(userId, room.getRoomId())) {
+            addMember(user, room);
+        }
+    }
+
+    public void joinRoom(long userId, int roomId) {
+        User user = users.findByUid(userId);
+        Rooms room = rooms.findById(roomId).orElse(null);
+        if (user == null || room == null) {
+            throw new IllegalArgumentException("用户或房间不存在");
+        }
+        if (isMember(userId, roomId)) {
+            throw new IllegalArgumentException("用户已经在聊天室中");
+        }
+        addMember(user, room);
+    }
+
+    public boolean leaveRoom(long userId, int roomId) {
+        return memberships.deleteMembership(userId, roomId) > 0;
+    }
+
+    public Integer createRoom(long userId, String roomName) {
+        User creator = users.findById(userId).orElseThrow();
+        if (rooms.existsByRoomNameAndCreatedBy(roomName, creator)) {
+            return null;
+        }
+
+        Date now = new Date();
+        Rooms room = new Rooms();
+        room.setRoomName(roomName);
+        room.setCreatedBy(creator);
+        room.setCreatedAt(now);
+        room.setUpdatedAt(now);
+        Rooms savedRoom = rooms.save(room);
+        // 创建群聊时自动把创建者加入群聊，两条记录一起保存。
+        addMember(creator, savedRoom);
+        return savedRoom.getRoomId();
+    }
+
+    private void addMember(User user, Rooms room) {
+        UserRooms membership = new UserRooms();
+        membership.setUid(user);
+        membership.setRoomId(room);
+        entityManager.persist(membership);
+    }
+}

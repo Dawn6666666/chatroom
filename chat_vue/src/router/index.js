@@ -10,7 +10,6 @@ import { Message } from "element-ui";
 import Router from "vue-router";
 import Vue from "vue";
 import store from "@/store";
-import chatSpace from "@/views/chat/chatSpace.vue";
 import chatWindow from "@/views/chat/chatWindow.vue";
 import groupWindow from "@/views/group/groupWindow.vue";
 import groupInfo from "@/views/group/groupInfo.vue";
@@ -68,32 +67,13 @@ const router = new VueRouter({
 })
 
 router.beforeEach((to, from, next) => {
-    let isAuthenticated = !!sessionStorage.getItem('token')
-    // 如果路由要跳转到除了登录和注册的界面的话就判断是否已经登录，如果没有登录就强制跳到登录界面
-    if (to.path !== '/login' && to.path !== '/register' && !isAuthenticated) {
-        next({ path: '/login' })
-        Message({
-            message: '请先登录！',
-            type: "warning",
-        });
-    } else next()
-    if(to.meta.title){
-        document.title=to.meta.title
-    }else next()
-    if (to.matched.some(r => r.meta.requireAuth)) {
-        if (store.state.token) {
-            next(); //有token,进行request请求，后台还会验证token
-        } else {
-            next({
-                path: "/login",
-                // 将刚刚要去的路由path（却无权限）作为参数，方便登录成功后直接跳转到该路由，这要进一步在登陆页面判断
-                query: { redirect: to.fullPath }
-            });
-        }
-    } else {
-        next(); //如果无需token,那么随它去吧
+    if (to.path !== '/login' && to.path !== '/register' && !store.state.userId) {
+        Message.warning('请先登录');
+        return next('/login');
     }
-})
+    document.title = to.meta.title || 'vue-chat';
+    next();
+});
 export default router;
 
 /*解决导航栏路由多次跳转问题*/

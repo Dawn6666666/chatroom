@@ -4,53 +4,52 @@ import com.example.demo.domain.User;
 import com.example.demo.service.UserService;
 import com.example.demo.token.TokenUtil;
 import com.example.demo.utils.Result;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
-
-import javax.annotation.Resource;
 
 @RestController
 @RequestMapping("/user")
+@RequiredArgsConstructor
 public class UserController {
-    @Resource
-    private UserService userService;
+    private final UserService users;
+    private final TokenUtil tokens;
 
     @PostMapping("/login")
-    public Result<User> loginController(@RequestParam String uname, @RequestParam String password){
-        User user = userService.loginService(uname, password);
-        if(user==null){
-            return Result.error("500","用户未注册，请前去注册");
-        }
-        if(user!=null&&userService.checkPassword(user, password)){
-            String token = TokenUtil.sign(user);
-            return Result.success(user,"登录成功",token);
-        }else{
-            return Result.error("401","账号或密码错误");
-        }
+    public Result<User> login(@RequestParam String uname, @RequestParam String password,
+                              HttpServletRequest request, HttpServletResponse response) {
+        User user = users.login(uname, password);
+        if (user == null) return Result.error("401", "账号或密码错误");
+        tokens.startSession(request, response, user.getUid());
+        return Result.success(user, "登录成功");
     }
 
     @PostMapping("/register")
-    public Result<User> registController(@RequestBody User newUser){
-        User user = userService.registerService(newUser);
-        if(user!=null){
-            String token = TokenUtil.sign(user);
-            return Result.success(user,"注册成功",token);
-        }else{
-            return Result.error("500","用户已存在。");
+    public Result<User> register(@RequestBody Registration registration,
+                                 HttpServletRequest request, HttpServletResponse response) {
+        String name = registration.uname() == null ? "" : registration.uname();
+        String password = registration.password();
+        if (name.isBlank() || name.length() > 255 || password == null || password.isEmpty() || password.length() > 255) {
+            return Result.error("400", "请输入昵称和密码，长度不能超过 255 字符");
         }
+        User user = users.register(name, password);
+        if (user == null) return Result.error("409", "昵称已存在");
+        tokens.startSession(request, response, user.getUid());
+        return Result.success(user, "注册成功");
     }
 
-    /**
-     * 获取指定用户的头像 URL
-     * @param userId 用户 ID
-     * @return 用户的头像 URL
-     */
-    @GetMapping("/get_avatar")
-    public Result<String> getAvatar(@RequestParam Long userId) {
-        String avatarUrl =userService.getAvatarUrl(userId);
-        if (avatarUrl != null) {
-            return Result.success(avatarUrl);  // 返回头像 URL
-        } else {
-            return Result.error("500","User not found");  // 用户未找到
-        }
+    @PostMapping("/logout")
+    public Result<String> logout(HttpServletRequest request, HttpServletResponse response) {
+        tokens.endSession(request, response);
+        return Result.success("已退出登录");
     }
+
+    @GetMapping("/get_avatar")
+    public Result<String> getAvatar(@RequestAttribute(TokenUtil.USER_ID) long uid) {
+        String avatarUrl = users.getAvatarUrl(uid);
+        return avatarUrl == null ? Result.error("404", "用户不存在") : Result.success(avatarUrl);
+    }
+
+    public record Registration(String uname, String password) {}
 }

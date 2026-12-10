@@ -1,19 +1,21 @@
 package com.example.demo.repository;
 
-import com.example.demo.domain.Rooms;
-import com.example.demo.domain.User;
 import com.example.demo.domain.UserRooms;
 import com.example.demo.domain.UserRoomsId;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 
-@Repository
 public interface UserRoomsDao extends JpaRepository<UserRooms, UserRoomsId> {
-    // 根据用户ID查找该用户关联的所有房间记录（通过复合主键中的用户ID部分来查询）
-    List<UserRooms> findByUid(User uid);
+    boolean existsByUid_UidAndRoomId_RoomId(long uid, int roomId);
 
-    // 根据房间ID查找所有关联到该房间的用户记录（通过复合主键中的房间ID部分来查询）
-    List<UserRooms> findByRoomId(Rooms roomId);
+    @Query("select m.roomId.roomId from UserRooms m where m.uid.uid = :userId")
+    List<Integer> findRoomIdsByUserId(@Param("userId") long userId);
+
+    @Modifying
+    @Query("delete from UserRooms m where m.uid.uid = :userId and m.roomId.roomId = :roomId")
+    int deleteMembership(@Param("userId") long userId, @Param("roomId") int roomId);
 }

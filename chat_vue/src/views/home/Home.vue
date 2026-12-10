@@ -1,143 +1,126 @@
 <template>
-  <el-container>
-    <el-aside width="80px">
-      <el-menu
-          :default-active="this.$route.path"
-          class="el-menu-vertical-demo"
-          @select="handleSelect"
-          router
-          style="height:100%;"
-      >
-        <!-- 传递用户头像 URL 给 acvatar 组件 -->
-        <acvatar  @open-profile-modal="openProfileModal"></acvatar>
-        <el-menu-item index="/chatspace">
-          <i class="el-icon-chat-round"></i>
-        </el-menu-item>
-        <el-menu-item index="/group">
-          <img src="@/assets/group.png" class="icon">
-        </el-menu-item>
-        <i class="el-icon-switch-button" @click="logout"></i>
-      </el-menu>
-    </el-aside>
-    <el-main>
-      <router-view></router-view>
-    </el-main>
-
-    <!-- 引入 ProfileModal 组件 -->
-    <ProfileModal ref="profileModal"/>
-
-  </el-container>
+  <div class="app-shell">
+    <nav class="app-nav" aria-label="主导航">
+      <acvatar @open-profile-modal="openProfileModal" />
+      <router-link to="/chatspace" class="nav-link" active-class="is-active">
+        <i class="el-icon-chat-dot-round" aria-hidden="true"></i>
+        <span>会话</span>
+      </router-link>
+      <router-link to="/group" class="nav-link" active-class="is-active">
+        <i class="el-icon-search" aria-hidden="true"></i>
+        <span>找群</span>
+      </router-link>
+      <button type="button" class="icon-button logout" aria-label="退出登录" @click="logout">
+        <i class="el-icon-switch-button" aria-hidden="true"></i>
+      </button>
+    </nav>
+    <main class="app-main">
+      <router-view />
+    </main>
+    <ProfileModal ref="profileModal" />
+  </div>
 </template>
 
 <script>
-import acvatar from "@/views/avactar/acvatar.vue";
-import ProfileModal from "@/views/avactar/ProfileModal.vue";
+import acvatar from '@/views/avactar/acvatar.vue';
+import ProfileModal from '@/views/avactar/ProfileModal.vue';
 
 export default {
-  data() {
-    return {
-      user: {
-        uid: 0,
-        uname: "",
-        password: null,
-        avatar_url: '',
-      },
-    };
-  },
-  components: {
-    acvatar,
-    ProfileModal,
-  },
+  components: { acvatar, ProfileModal },
   methods: {
-    handleSelect(key, keyPath) {
-      this.$router.push(key);
-    },
-    logout() {
-      // 移除本地用户登录信息
-      sessionStorage.removeItem('userName');
-      sessionStorage.removeItem('passWord');
-      this.$store.commit("delToken")
-      // 跳转页面到登录页
-      this.$router.push('/login');
+    async logout() {
+      try {
+        await this.postRequest('/user/logout');
+        this.$store.commit('clearUserInfo');
+        this.$router.push('/login');
+      } catch (error) {
+        // 请求层会显示退出失败的原因。
+      }
     },
     openProfileModal() {
-      // console.log("Profile modal opened!"); // 确保方法被调用
-      this.$refs.profileModal.open(this.user); // 打开模态框
+      this.$refs.profileModal.open();
     },
-  },
-
-  created() {
-    // 将用户信息存储到 sessionStorage 中
-    let _this = this;
-    _this.user.uid = sessionStorage.getItem('uid');
-    _this.user.uname = sessionStorage.getItem('userName');
-    _this.user.password = sessionStorage.getItem('passWord');
-    this.user.avatar_url = sessionStorage.getItem("avatar_url");
   },
 };
 </script>
 
-<style scoped="less">
-
-.el-aside {
-  background-color: #0c4a9f;
-  color: #333;
-  text-align: center;
-  height: 100%;
-  display: flex; /* 使用Flexbox布局 */
-  flex-direction: column; /* 子元素垂直排列 */
-  justify-content: space-between; /* 元素分布在顶部和底部 */
+<style scoped>
+.app-shell {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
 }
 
-.el-main {
-  //background-color: #dee4e7;
-  color: #333;
-  text-align: center;
-  height: 100%;
-  padding: 0;
-}
-
-body > .el-container {
-  margin-bottom: 40px;
-}
-.el-container{
-  height: 97vh;
-}
-.el-menu-vertical-demo{
-  background-color: #eee2a7;
-}
-.el-menu-item{
-  margin-top: 15px;
-}
-.el-menu-item:hover{
-  background-color: #f8efc3;
-}
-.el-icon-switch-button{
-  position: absolute; /* 绝对定位 */
-  bottom: 30px; /* 底部对齐 */
-  left: 50%; /* 水平居中 */
-  transform: translateX(-50%); /* 修正水平居中 */
-}
-.el-icon-switch-button:hover{
-  background-color: #f8d52c;
-}
-.avatar-container {
+.app-nav {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
-  padding: 10px;
-  cursor: pointer;
+  gap: 10px;
+  padding: 12px 8px;
+  background: #f6f8fd;
+  border-right: 1px solid var(--line);
 }
 
-.icon {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%
+.nav-link {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  width: 56px;
+  min-height: 56px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
 }
-.avatar {
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  object-fit: cover;
+
+.nav-link i {
+  font-size: 21px;
+}
+
+.nav-link:hover, .nav-link.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.logout {
+  margin-top: auto;
+}
+
+.app-main {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+@media (max-width: 640px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .app-nav {
+    flex-direction: row;
+    padding: 5px 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .nav-link {
+    display: flex;
+    justify-content: center;
+    gap: 5px;
+    width: 66px;
+    min-height: 44px;
+  }
+
+  .nav-link i {
+    font-size: 17px;
+  }
+
+  .logout {
+    margin: 0 0 0 auto;
+  }
 }
 </style>

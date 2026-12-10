@@ -1,0 +1,23 @@
+package com.example.demo.config;
+
+import io.minio.MinioClient;
+import lombok.Getter;
+import lombok.Setter;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+
+@Getter
+@Setter
+@ConfigurationProperties(prefix = "yt.minio")
+public class MinioProperties {
+    private String endpointUrl;
+    private String accessKey;
+    private String secreKey;
+    private String bucketName;
+    private Integer previewExpiry; // 预览链接有效期，单位为小时
+
+    @Bean
+    public MinioClient minioClient() {
+        return MinioClient.builder().endpoint(endpointUrl).credentials(accessKey, secreKey).build();
+    }
+}
