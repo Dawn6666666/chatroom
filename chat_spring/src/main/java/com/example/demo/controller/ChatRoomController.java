@@ -19,6 +19,11 @@ public class ChatRoomController {
         return Result.success(rooms.searchById(roomId));
     }
 
+    @GetMapping(value = "/searchrooms", params = "keyword")
+    public Result<List<Object[]>> searchRoomsByKeyword(@RequestParam String keyword) {
+        return Result.success(rooms.search(keyword));
+    }
+
     @PostMapping("/getrooms")
     public Result<Long> getDefaultRoom(@RequestAttribute(TokenUtil.USER_ID) long uid) {
         // 进入聊天室时尝试加入已有的默认群，接口返回的是当前用户 ID。

@@ -34,6 +34,22 @@ public class RoomService {
     }
 
     @Transactional(readOnly = true)
+    public List<Object[]> search(String keyword) {
+        String term = keyword.strip();
+        // 数字既可能是房间 ID，也可能是群名，两个条件都参与搜索。
+        return term.isEmpty() ? List.of() : rooms.searchRoomSummaries(term, roomIdFrom(term));
+    }
+
+    private static Integer roomIdFrom(String term) {
+        String id = term.startsWith("#") ? term.substring(1) : term;
+        try {
+            return Integer.valueOf(id);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    @Transactional(readOnly = true)
     public List<Integer> getRoomIds(long userId) {
         return memberships.findRoomIdsByUserId(userId);
     }

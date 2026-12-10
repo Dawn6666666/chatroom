@@ -5,7 +5,7 @@
       <h2>{{ details.roomName }}</h2>
       <p>群聊 ID {{ details.roomId }}</p>
     </template>
-    <p v-else>通过 ID 查找群聊</p>
+    <p v-else>通过群名或房间 ID 查找群聊</p>
   </section>
 </template>
 

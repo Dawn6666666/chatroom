@@ -1,9 +1,12 @@
 <template>
   <section class="room-panel discovery-panel" aria-labelledby="discovery-title">
     <header class="panel-heading"><h1 id="discovery-title">查找群聊</h1></header>
-    <form class="room-search" @submit.prevent="searchRooms">
-      <el-input v-model.trim="roomId" aria-label="群聊 ID" placeholder="群聊 ID" prefix-icon="el-icon-search"
-                inputmode="numeric" enterkeyhint="search" pattern="#?[0-9]+" required />
+    <form class="room-search" role="search" aria-labelledby="discovery-title"
+          action="/api/chatroom/searchrooms" method="get" @submit.prevent="searchRooms">
+      <label for="room-search-keyword">群名或房间 ID</label>
+      <el-input id="room-search-keyword" v-model.trim="keyword" name="keyword" type="search"
+                prefix-icon="el-icon-search" enterkeyhint="search" autocomplete="off"
+                autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="255" required />
       <el-button type="primary" native-type="submit" :loading="searching">搜索</el-button>
     </form>
     <ul v-if="rooms.length" class="search-results">
@@ -27,7 +30,7 @@
 export default {
   data() {
     return {
-      roomId: '',
+      keyword: '',
       rooms: [],
       searching: false,
       searched: false,
@@ -37,12 +40,11 @@ export default {
   },
   methods: {
     async searchRooms() {
-      if (this.searching) return;
+      if (this.searching || !this.keyword) return;
       this.searching = true;
       this.rooms = [];
       try {
-        const roomId = this.roomId.replace(/^#/, '');
-        const { data } = await this.getRequest('/chatroom/searchrooms', {}, { params: { roomId } });
+        const { data } = await this.getRequest('/chatroom/searchrooms', {}, { params: { keyword: this.keyword } });
         this.rooms = data.map(([roomId, roomName]) => ({ roomId, roomName }));
         this.resultLabel = '没有找到群聊';
       } catch (error) {
@@ -72,10 +74,17 @@ export default {
 
 <style scoped>
 .room-search {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 16px;
+}
+
+.room-search label {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .room-search ::v-deep .el-input__inner {

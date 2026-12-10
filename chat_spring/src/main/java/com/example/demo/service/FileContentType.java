@@ -1,5 +1,8 @@
 package com.example.demo.service;
 
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
+
 final class FileContentType {
     private FileContentType() {}
 
@@ -23,7 +26,10 @@ final class FileContentType {
             case "wmv" -> "video/x-ms-wmv";
             case "ogg" -> "video/ogg";
             case "ico" -> "image/x-icon";
-            default -> extension;
+            // 常见后缀由 Spring 识别，未知后缀按普通二进制文件下载。
+            default -> MediaTypeFactory.getMediaType(filename)
+                    .map(MediaType::toString)
+                    .orElse(MediaType.APPLICATION_OCTET_STREAM_VALUE);
         };
     }
 }
