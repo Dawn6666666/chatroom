@@ -9,6 +9,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * 聊天历史消息查询接口；实时消息推送由 ChatWebSocketHandler 负责。
+ */
+/**
+ * 历史消息查询接口：按房间分页拉取历史记录，实时消息由 WebSocket 推送。
+ */
 @RestController
 @RequiredArgsConstructor
 public class MessageController {

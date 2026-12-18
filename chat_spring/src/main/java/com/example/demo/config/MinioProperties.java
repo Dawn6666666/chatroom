@@ -6,6 +6,9 @@ import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
+/**
+ * MinIO 对象存储配置属性：绑定 yt.minio.* 配置并创建 MinioClient Bean。
+ */
 @Getter
 @Setter
 @ConfigurationProperties(prefix = "yt.minio")

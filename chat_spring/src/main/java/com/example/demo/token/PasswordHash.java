@@ -7,6 +7,12 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 
+/**
+ * 密码哈希与校验工具：72 字节以内使用 BCrypt，超长密码自动切换为 PBKDF2，同时兼容旧版明文账号的平滑升级。
+ */
+/**
+ * 密码哈希工具：72 字节以内使用 BCrypt，超长密码使用 PBKDF2，并兼容旧账号明文密码的平滑校验。
+ */
 @Component
 public class PasswordHash {
     private static final String LONG_HASH_PREFIX = "{pbkdf2}";

@@ -15,6 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Date;
 import java.util.List;
 
+/**
+ * 群聊房间业务逻辑：处理群聊搜索、加入/退出群聊、创建群聊及成员关系维护。
+ */
+/**
+ * 群聊房间核心业务：负责房间搜索、默认群聊加入、成员关系校验与创建群聊。
+ */
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -40,6 +46,9 @@ public class RoomService {
         return term.isEmpty() ? List.of() : rooms.searchRoomSummaries(term, roomIdFrom(term));
     }
 
+    /**
+     * 将搜索关键词解析为群聊编号（支持纯数字或带 # 前缀），无法解析时返回 null。
+     */
     private static Integer roomIdFrom(String term) {
         String id = term.startsWith("#") ? term.substring(1) : term;
         try {
@@ -71,6 +80,9 @@ public class RoomService {
         }
     }
 
+    /**
+     * 将用户加入指定群聊；用户/房间不存在或已在群聊中时抛出 IllegalArgumentException。
+     */
     public void joinRoom(long userId, int roomId) {
         User user = users.findByUid(userId);
         Rooms room = rooms.findById(roomId).orElse(null);
@@ -88,6 +100,9 @@ public class RoomService {
         return memberships.deleteMembership(userId, roomId) > 0;
     }
 
+    /**
+     * 创建新群聊并自动将创建者设为群成员；同一用户下存在同名群聊时返回 null。
+     */
     public Integer createRoom(long userId, String roomName) {
         User creator = users.findById(userId).orElseThrow();
         // 群名按创建者检查，不同用户可以创建同名群。

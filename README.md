@@ -32,3 +32,68 @@
 用 `npm run build` 生成前端的 `dist`。静态站点将前端路由回退到 `index.html`，把同源 `/api/` 请求转发给后端并去掉 `/api` 前缀。实时消息使用 `/api/chat/`，代理需支持 WebSocket 升级。MinIO 返回的附件和头像链接需要能从浏览器直接访问。
 
 部署时使用 HTTPS。反向代理保留浏览器请求的 `Host`，并设置 `X-Forwarded-Proto` 为原请求协议。可配置至少 32 字节的 `CHATROOM_JWT_SECRET`，使服务重启后原登录会话继续有效。本地开发留空时每次启动会生成随机密钥。
+
+## 数据库设计
+
+核心关系：**用户**通过 `user_rooms` 加入**聊天室**，在房间内发送**消息**（可选关联**文件**附件），房间内的共享文件通过 `roomfiles` 关联。
+
+```mermaid
+erDiagram
+    user {
+        bigint uid PK
+        varchar uname
+        varchar password
+        boolean password_hashed
+        varchar avatar_url
+        text signature
+        varchar sex
+        int age
+    }
+
+    user_rooms {
+        bigint uid PK,FK
+        int room_id PK,FK
+        tinyint is_active
+    }
+
+    rooms {
+        int room_id PK
+        varchar room_name
+        bigint created_by FK
+    }
+
+    message {
+        int message_id PK
+        int room_id FK
+        bigint uid FK
+        int file_id FK "可为空"
+        varchar message
+        varchar message_type
+        varchar status
+    }
+
+    filedata {
+        int file_id PK
+        bigint uid FK
+        varchar file_name
+        varchar file_path
+        varchar file_type
+        tinyint is_avatar
+        varchar status
+    }
+
+    roomfiles {
+        int room_id PK,FK
+        int file_id PK,FK
+    }
+
+    user ||--o{ rooms : "创建"
+    user ||--o{ user_rooms : "成员"
+    rooms ||--o{ user_rooms : "包含"
+    user ||--o{ message : "发送"
+    rooms ||--o{ message : "消息"
+    user ||--o{ filedata : "上传"
+    filedata |o--o{ message : "附件"
+    rooms ||--o{ roomfiles : "文件"
+    filedata ||--o{ roomfiles : "属于"
+```

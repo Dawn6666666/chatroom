@@ -19,6 +19,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 
+/**
+ * 基于 JWT 与 HttpOnly Cookie 的会话管理工具：负责签发、解析和销毁用户登录凭证。
+ */
+/**
+ * JWT 会话凭证工具：负责签发、校验登录 Token，并通过 HttpOnly Cookie 在前后端之间传递。
+ */
 @Component
 public class TokenUtil {
     public static final String USER_ID = "chatroomUserId";

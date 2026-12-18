@@ -15,9 +15,13 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 
 import java.util.Map;
 
+/**
+ * 在 HTTP 升级阶段检查登录状态和群权限，通过后才允许建立聊天连接。
+ */
 @Component
 @RequiredArgsConstructor
 public class ChatHandshakeInterceptor implements HandshakeInterceptor {
+    // 握手属性会传入 WebSocketSession，处理器通过此键读取可信身份。
     static final String CONNECTION = "chatConnection";
 
     private final TokenUtil tokens;
@@ -29,11 +33,13 @@ public class ChatHandshakeInterceptor implements HandshakeInterceptor {
         if (!(request instanceof ServletServerHttpRequest servletRequest)) {
             return false;
         }
+        // 此处只判断 Origin 是否存在；具体同源检查由 Spring 握手流程执行。
         if (request.getHeaders().getOrigin() == null) {
             return reject(response, HttpStatus.FORBIDDEN);
         }
 
         HttpServletRequest http = servletRequest.getServletRequest();
+        // 验证 Cookie 内 JWT 的签名和有效期，不信任 URL 中自报的用户编号。
         Long uid = tokens.getUserId(http);
         if (uid == null) {
             return reject(response, HttpStatus.UNAUTHORIZED);
@@ -49,6 +55,7 @@ public class ChatHandshakeInterceptor implements HandshakeInterceptor {
                 return reject(response, HttpStatus.FORBIDDEN);
             }
             // 把确认过的身份和房间留在连接上，接收消息时可以直接取用。
+            // 身份绑定到连接，后续消息不必携带用户编号和房间编号。
             attributes.put(CONNECTION, new ChatConnection(uid, roomId));
             return true;
         } catch (NumberFormatException e) {
@@ -61,10 +68,12 @@ public class ChatHandshakeInterceptor implements HandshakeInterceptor {
                                WebSocketHandler handler, Exception exception) {
     }
 
+    // 此时尚未升级协议，使用 HTTP 状态码拒绝握手。
     private static boolean reject(ServerHttpResponse response, HttpStatus status) {
         response.setStatusCode(status);
         return false;
     }
 
+    // 不可变连接上下文，record 自动生成 userId() 和 roomId() 等访问方法。
     record ChatConnection(long userId, int roomId) {}
 }

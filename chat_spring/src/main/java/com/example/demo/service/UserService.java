@@ -9,12 +9,21 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 
+/**
+ * 用户核心业务逻辑：处理登录认证、注册、密码哈希升级以及个人资料并发安全更新。
+ */
+/**
+ * 用户核心业务：处理登录校验、注册、个人资料更新（含并发行锁保护）与旧密码平滑升级。
+ */
 @Service
 @RequiredArgsConstructor
 public class UserService {
     private final UserDao users;
     private final PasswordHash passwords;
 
+    /**
+     * 校验用户名与密码；若旧账号仍为明文密码，验证通过后自动升级为哈希存储。
+     */
     public User login(String uname, String password) {
         User user = users.findByUname(uname);
         if (user == null || !passwords.matches(user, password)) {
@@ -27,6 +36,9 @@ public class UserService {
         return user;
     }
 
+    /**
+     * 注册新用户；用户名已存在时返回 null。
+     */
     public User register(String uname, String password) {
         if (users.existsByUname(uname)) {
             return null;
@@ -45,6 +57,9 @@ public class UserService {
         return users.findByUid(userId);
     }
 
+    /**
+     * 更新用户资料；使用悲观锁防止并发编辑互相覆盖，修改密码时需校验当前密码。
+     */
     @Transactional
     public User updateProfile(long userId, ProfileChanges changes) {
         // 编辑期间锁住这条用户记录，避免两次同时修改互相覆盖。

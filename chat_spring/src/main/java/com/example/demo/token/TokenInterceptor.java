@@ -13,6 +13,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
+/**
+ * 全局 HTTP 请求拦截器：负责 CSRF 防护（校验 X-Requested-With 请求头）、公开路径放行及 JWT 会话鉴权。
+ */
+/**
+ * 全局认证拦截器：校验非公开接口的登录 Cookie 与写请求的自定义请求头，防止未授权访问和跨站表单提交。
+ */
 @Component
 public class TokenInterceptor implements HandlerInterceptor {
     // 登录凭证失效后也能调用退出接口，让浏览器清除之前保存的 Cookie。
@@ -45,6 +51,9 @@ public class TokenInterceptor implements HandlerInterceptor {
         return true;
     }
 
+    /**
+     * 统一返回 JSON 格式的鉴权/校验失败响应，与前端 Result 结构保持一致。
+     */
     private boolean reject(HttpServletResponse response, int status, String message) throws IOException {
         response.setStatus(status);
         response.setContentType("application/json");

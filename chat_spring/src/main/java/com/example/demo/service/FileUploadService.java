@@ -30,6 +30,12 @@ import java.util.Date;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * 文件与头像上传服务：负责将文件存入 MinIO 对象存储，并在事务中记录文件元数据与群聊归属。
+ */
+/**
+ * 文件存储服务：基于 MinIO 实现群聊附件与用户头像的上传、预签名下载链接生成及数据库记录。
+ */
 @Service
 @RequiredArgsConstructor
 public class FileUploadService {
@@ -42,6 +48,9 @@ public class FileUploadService {
     private final RoomsFileDao roomFiles;
     private final TransactionTemplate transactions;
 
+    /**
+     * 上传群聊附件：先上传至 MinIO 获取预签名预览地址，再写入文件元数据与群聊关联记录。
+     */
     public UploadResult upload(MultipartFile file, long userId, int roomId) {
         try {
             String url = store(file);
@@ -54,6 +63,9 @@ public class FileUploadService {
         }
     }
 
+    /**
+     * 上传并更新当前用户的头像地址。
+     */
     public UploadResult updateAvatar(MultipartFile file, long userId) {
         try {
             String url = store(file);

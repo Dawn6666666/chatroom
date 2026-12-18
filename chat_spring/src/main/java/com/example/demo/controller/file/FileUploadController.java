@@ -14,12 +14,21 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+/**
+ * 文件与头像上传接口：负责聊天附件上传（需校验群成员身份）及用户头像更新。
+ */
+/**
+ * 文件与头像上传接口：负责群聊附件上传（校验群成员身份）以及用户头像更新。
+ */
 @RestController
 @RequiredArgsConstructor
 public class FileUploadController {
     private final FileUploadService files;
     private final RoomService rooms;
 
+    /**
+     * 上传聊天室附件到对象存储并记录归属群聊；非群成员禁止上传。
+     */
     @PostMapping("/file/upload")
     public Result<UploadResult> uploadAttachment(@RequestAttribute(TokenUtil.USER_ID) long uid,
                                                  @RequestParam MultipartFile file, @RequestParam int roomId) {

@@ -16,6 +16,12 @@ import org.springframework.util.StringUtils;
 
 import java.util.Optional;
 
+/**
+ * 消息持久化与查询服务：负责分页读取历史消息，以及在 WebSocket 广播前校验并保存新消息。
+ */
+/**
+ * 消息核心业务：提供按房间分页查询历史消息，以及校验附件归属后持久化新消息。
+ */
 @Service
 @RequiredArgsConstructor
 public class MessageService {
@@ -24,6 +30,9 @@ public class MessageService {
     private final UserService users;
     private final RoomsFileDao roomFiles;
 
+    /**
+     * 按群聊编号分页查询历史消息。
+     */
     public Page<Message> getMessagesByRoom(int roomId, int page, int size) {
         return messages.findByRoom_RoomId(roomId, PageRequest.of(page, size));
     }
